@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "build": "vite build site",
+    "build": "vite build site --outDir ../dist",
     "preview": "vite preview site --host 0.0.0.0"
   },
   "dependencies": {
