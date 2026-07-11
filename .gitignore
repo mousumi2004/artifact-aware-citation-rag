@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 node_modules/
+dist/
 site/dist/
 .streamlit/secrets.toml
 data/bronze/*
