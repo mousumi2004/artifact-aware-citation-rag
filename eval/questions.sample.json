@@ -1,0 +1,20 @@
+[
+  {
+    "id": "q1",
+    "type": "exact",
+    "query": "What portal is used for medical leave requests?",
+    "expected_chunk_ids": []
+  },
+  {
+    "id": "q2",
+    "type": "url",
+    "query": "Which reimbursement form URL is mentioned?",
+    "expected_chunk_ids": []
+  },
+  {
+    "id": "q3",
+    "type": "unanswerable",
+    "query": "What is the cafeteria menu tomorrow?",
+    "expected_chunk_ids": []
+  }
+]

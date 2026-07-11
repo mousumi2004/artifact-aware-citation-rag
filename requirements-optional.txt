@@ -1,0 +1,14 @@
+# Optional advanced local backends from the full project specification.
+# Install these only when the machine has enough disk/RAM and you want the
+# heavier extraction/model features.
+#
+# Docling structure parser:
+docling>=2.0
+#
+# OCR backend:
+rapidocr-onnxruntime
+#
+# Neural reranking experiments:
+transformers>=4.43
+torch>=2.3
+

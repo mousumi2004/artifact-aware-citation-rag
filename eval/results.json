@@ -1,0 +1,35 @@
+{
+  "count": 3,
+  "recall_at_5": 0.0,
+  "mrr_at_10": 0.0,
+  "citation_precision": 1.0,
+  "rows": [
+    {
+      "id": "q1",
+      "type": "exact",
+      "query": "What portal is used for medical leave requests?",
+      "recall_at_5": 0.0,
+      "mrr_at_10": 0.0,
+      "citation_valid": true,
+      "refused": false
+    },
+    {
+      "id": "q2",
+      "type": "url",
+      "query": "Which reimbursement form URL is mentioned?",
+      "recall_at_5": 0.0,
+      "mrr_at_10": 0.0,
+      "citation_valid": true,
+      "refused": true
+    },
+    {
+      "id": "q3",
+      "type": "unanswerable",
+      "query": "What is the cafeteria menu tomorrow?",
+      "recall_at_5": 0.0,
+      "mrr_at_10": 0.0,
+      "citation_valid": true,
+      "refused": true
+    }
+  ]
+}
