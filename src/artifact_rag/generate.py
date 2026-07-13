@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from artifact_rag.citations import validate_citations
 from artifact_rag.models import Evidence
 from artifact_rag.ollama_client import generate_text
@@ -23,9 +25,10 @@ def generate_answer(query: str, evidence: list[Evidence]) -> dict:
             "insufficient_evidence": True,
         }
 
-    model_answer = _try_model_answer(query, evidence)
-    if model_answer and validate_citations(model_answer, evidence):
-        return model_answer
+    if os.getenv("ARTIFACT_RAG_USE_OLLAMA_GENERATION") == "1":
+        model_answer = _try_model_answer(query, evidence)
+        if model_answer and validate_citations(model_answer, evidence):
+            return model_answer
 
     ranked_sentences = _rank_evidence_sentences(query, evidence)
     if not ranked_sentences or ranked_sentences[0][0] <= 0:

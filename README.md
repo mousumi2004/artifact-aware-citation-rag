@@ -50,3 +50,5 @@ The project currently supports PDF upload, Bronze/Silver/Gold storage, text and 
 For deployment options, see [docs/deployment.md](docs/deployment.md).
 
 For free public backend hosting, see [docs/free-public-backend-hosting.md](docs/free-public-backend-hosting.md).
+
+For the local advanced setup installed on this machine, see [docs/local-advanced-setup.md](docs/local-advanced-setup.md).

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import streamlit as st
 
 from artifact_rag import __version__
@@ -85,7 +87,16 @@ def main() -> None:
 
     st.subheader("Search")
     query = st.text_input("Ask a retrieval query")
+    use_ollama_generation = st.checkbox(
+        "Use Ollama/Qwen generation when available",
+        value=False,
+        help="The first local model response can be slow on CPU. Leave off for fast extractive answers.",
+    )
     if query:
+        if use_ollama_generation:
+            os.environ["ARTIFACT_RAG_USE_OLLAMA_GENERATION"] = "1"
+        else:
+            os.environ.pop("ARTIFACT_RAG_USE_OLLAMA_GENERATION", None)
         rebuild_fts_index()
         results = hybrid_search(query, limit=10)
         if results:
