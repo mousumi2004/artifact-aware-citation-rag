@@ -48,3 +48,5 @@ http://localhost:8501
 The project currently supports PDF upload, Bronze/Silver/Gold storage, text and link artifact extraction, parent-child chunking, hybrid retrieval, reranking, extractive grounded answers, and citation validation.
 
 For deployment options, see [docs/deployment.md](docs/deployment.md).
+
+For free public backend hosting, see [docs/free-public-backend-hosting.md](docs/free-public-backend-hosting.md).

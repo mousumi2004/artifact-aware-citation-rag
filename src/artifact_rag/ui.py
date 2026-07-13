@@ -8,15 +8,12 @@ from artifact_rag import __version__
 from artifact_rag.capabilities import capability_report
 from artifact_rag.citations import evidence_from_chunks, format_source
 from artifact_rag.generate import generate_answer
-from artifact_rag.ingest import DuplicateDocumentError, ingest_pdf, load_document_registry
+from artifact_rag.ingest import DuplicateDocumentError, load_document_registry
 from artifact_rag.paths import BRONZE_DIR, GOLD_DIR, SILVER_DIR, ensure_data_dirs
-from artifact_rag.pdf_parse import extract_artifacts
 from artifact_rag.retrieve import hybrid_search, rebuild_fts_index
-from artifact_rag.embeddings import build_embedding_index
-from artifact_rag.ollama_client import is_ollama_available
 from artifact_rag.rerank import rerank
-from artifact_rag.chunking import build_chunks, child_chunks
-from artifact_rag.storage import DEFAULT_DB_PATH, save_canonical_json, store_chunks, store_document
+from artifact_rag.pipeline import process_bronze_directory, process_uploaded_file
+from artifact_rag.storage import DEFAULT_DB_PATH, load_artifacts, load_chunks
 
 
 def main() -> None:
@@ -43,25 +40,28 @@ def main() -> None:
             temp_path = temp_dir / upload.name
             temp_path.write_bytes(upload.getbuffer())
             try:
-                record = ingest_pdf(temp_path)
-                artifacts = extract_artifacts(record.bronze_path or temp_path)
-                chunks = build_chunks(artifacts)
-                save_canonical_json(record, artifacts)
-                store_document(record, artifacts)
-                store_chunks(record.doc_id, chunks)
-                rebuild_fts_index()
-                embedding_status = "fallback dense search"
-                if is_ollama_available() and build_embedding_index(child_chunks(chunks)):
-                    embedding_status = "Qwen/Ollama embeddings"
+                result = process_uploaded_file(temp_path)
                 st.success(
-                    f"Ingested {record.filename} as {record.doc_id} "
-                    f"with {len(artifacts)} artifacts and {len(child_chunks(chunks))} child chunks "
-                    f"({embedding_status})"
+                    f"Ingested {result['filename']} as {result['doc_id']} "
+                    f"with {result['artifacts']} artifacts and {result['child_chunks']} child chunks "
+                    f"({result['embedding_status']} embeddings)"
                 )
             except DuplicateDocumentError as error:
                 st.warning(str(error))
             except Exception as error:
                 st.error(f"Could not process {upload.name}: {error}")
+
+    with st.expander("Index maintenance"):
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("Rebuild FTS index"):
+                rebuild_fts_index()
+                st.success("FTS index rebuilt.")
+        with col2:
+            if st.button("Reprocess Bronze PDFs"):
+                results = process_bronze_directory()
+                st.success(f"Processed {len(results)} PDF(s).")
+                st.json(results)
 
     registry = load_document_registry()
     st.subheader("Registered documents")
@@ -73,6 +73,8 @@ def main() -> None:
                     "filename": record["filename"],
                     "pages": record.get("page_count"),
                     "status": record["status"],
+                    "artifacts": len(load_artifacts(record["doc_id"])),
+                    "child_chunks": len(load_chunks(record["doc_id"], level="child")),
                 }
                 for record in registry.values()
             ],
