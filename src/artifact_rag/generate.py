@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 from artifact_rag.citations import validate_citations
 from artifact_rag.models import Evidence
 from artifact_rag.ollama_client import generate_text
@@ -11,12 +9,7 @@ from artifact_rag.retrieve import _tokens
 
 
 def generate_answer(query: str, evidence: list[Evidence]) -> dict:
-    """Generate a citation-grounded extractive answer.
-
-    This MVP composer does not invent facts. It selects the strongest evidence
-    sentence and cites it. A local LLM can replace this later behind the same
-    output contract.
-    """
+    """Generate a citation-grounded answer with the required Ollama/Qwen generator."""
 
     if not evidence:
         return {
@@ -25,10 +18,11 @@ def generate_answer(query: str, evidence: list[Evidence]) -> dict:
             "insufficient_evidence": True,
         }
 
-    if os.getenv("ARTIFACT_RAG_USE_OLLAMA_GENERATION") == "1":
-        model_answer = _try_model_answer(query, evidence)
-        if model_answer and validate_citations(model_answer, evidence):
-            return model_answer
+    model_answer = _try_model_answer(query, evidence)
+    if model_answer and validate_citations(model_answer, evidence):
+        return model_answer
+    if model_answer and model_answer.get("insufficient_evidence"):
+        return model_answer
 
     ranked_sentences = _rank_evidence_sentences(query, evidence)
     if not ranked_sentences or ranked_sentences[0][0] <= 0:
@@ -38,27 +32,11 @@ def generate_answer(query: str, evidence: list[Evidence]) -> dict:
             "insufficient_evidence": True,
         }
 
-    selected = ranked_sentences[: min(3, len(ranked_sentences))]
-    answer_parts = [f"{sentence} [{item.evidence_id}]" for _, item, sentence in selected]
-    citations = [
-        {
-            "evidence_id": item.evidence_id,
-            "claim": sentence,
-        }
-        for _, item, sentence in selected
-    ]
-    answer = {
-        "answer": " ".join(answer_parts),
-        "citations": citations,
-        "insufficient_evidence": False,
+    return {
+        "answer": "Qwen generation is required for this strict RAG pipeline, but the local Ollama model did not return a citation-valid answer.",
+        "citations": [],
+        "insufficient_evidence": True,
     }
-    if not validate_citations(answer, evidence):
-        return {
-            "answer": "I found possible evidence, but citation validation failed.",
-            "citations": [],
-            "insufficient_evidence": True,
-        }
-    return answer
 
 
 def _try_model_answer(query: str, evidence: list[Evidence]) -> dict | None:

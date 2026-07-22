@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
-
 import streamlit as st
 
 from artifact_rag import __version__
 from artifact_rag.capabilities import capability_report
 from artifact_rag.citations import evidence_from_chunks, format_source
+from artifact_rag.embeddings import DEFAULT_BI_ENCODER_MODEL, build_embedding_index
 from artifact_rag.generate import generate_answer
 from artifact_rag.ingest import DuplicateDocumentError, load_document_registry
 from artifact_rag.paths import BRONZE_DIR, GOLD_DIR, SILVER_DIR, ensure_data_dirs
@@ -54,12 +53,17 @@ def main() -> None:
                 st.error(f"Could not process {upload.name}: {error}")
 
     with st.expander("Index maintenance"):
-        col1, col2 = st.columns(2)
+        col1, col2, col3 = st.columns(3)
         with col1:
             if st.button("Rebuild FTS index"):
                 rebuild_fts_index()
                 st.success("FTS index rebuilt.")
         with col2:
+            if st.button("Build HF bi-encoder index"):
+                count = len(load_chunks(level="child"))
+                build_embedding_index(load_chunks(level="child"))
+                st.success(f"Built {DEFAULT_BI_ENCODER_MODEL} index for {count} child chunk(s).")
+        with col3:
             if st.button("Reprocess Bronze PDFs"):
                 results = process_bronze_directory()
                 st.success(f"Processed {len(results)} PDF(s).")
@@ -87,16 +91,7 @@ def main() -> None:
 
     st.subheader("Search")
     query = st.text_input("Ask a retrieval query")
-    use_ollama_generation = st.checkbox(
-        "Use Ollama/Qwen generation when available",
-        value=False,
-        help="The first local model response can be slow on CPU. Leave off for fast extractive answers.",
-    )
     if query:
-        if use_ollama_generation:
-            os.environ["ARTIFACT_RAG_USE_OLLAMA_GENERATION"] = "1"
-        else:
-            os.environ.pop("ARTIFACT_RAG_USE_OLLAMA_GENERATION", None)
         rebuild_fts_index()
         results = hybrid_search(query, limit=10)
         if results:

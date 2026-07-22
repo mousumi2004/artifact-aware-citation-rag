@@ -8,11 +8,16 @@ from artifact_rag.chunking import build_chunks, child_chunks
 from artifact_rag.embeddings import build_embedding_index
 from artifact_rag.ingest import DuplicateDocumentError, ingest_pdf
 from artifact_rag.models import DocumentRecord
-from artifact_rag.ollama_client import is_ollama_available
 from artifact_rag.paths import BRONZE_DIR, ensure_data_dirs
 from artifact_rag.pdf_parse import extract_artifacts
 from artifact_rag.retrieve import rebuild_fts_index
-from artifact_rag.storage import DEFAULT_DB_PATH, save_canonical_json, store_chunks, store_document
+from artifact_rag.storage import (
+    DEFAULT_DB_PATH,
+    load_chunks,
+    save_canonical_json,
+    store_chunks,
+    store_document,
+)
 
 
 def process_pdf(path: Path, allow_existing: bool = True, db_path: Path = DEFAULT_DB_PATH) -> dict:
@@ -32,9 +37,8 @@ def process_pdf(path: Path, allow_existing: bool = True, db_path: Path = DEFAULT
     store_chunks(record.doc_id, chunks, db_path=db_path)
     rebuild_fts_index(db_path=db_path)
 
-    embedding_status = "fallback"
-    if is_ollama_available() and build_embedding_index(child_chunks(chunks)):
-        embedding_status = "qwen_ollama"
+    embedding_status = "huggingface_qwen3"
+    build_embedding_index(load_chunks(db_path=db_path, level="child"))
 
     return {
         "doc_id": record.doc_id,

@@ -4,18 +4,25 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from artifact_rag.models import Chunk
-from artifact_rag.ollama_client import embed_text
 from artifact_rag.paths import GOLD_DIR
 from artifact_rag.retrieve import _text_vector
+from artifact_rag.vector_store import VECTOR_DB_DIR
+from artifact_rag.vector_store import upsert_chunk_vectors
 
 
+DEFAULT_BI_ENCODER_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+EMBEDDING_BACKEND = "huggingface_sentence_transformers"
 EMBEDDINGS_PATH = GOLD_DIR / "embeddings.npy"
 CHUNK_IDS_PATH = GOLD_DIR / "chunk_ids.json"
 EMBEDDING_CONFIG_PATH = GOLD_DIR / "embedding_config.json"
+
+_SentenceTransformer: Any | None = None
+_BI_ENCODER: Any | None = None
 
 
 def build_embedding_index(
@@ -23,32 +30,33 @@ def build_embedding_index(
     embeddings_path: Path = EMBEDDINGS_PATH,
     chunk_ids_path: Path = CHUNK_IDS_PATH,
     config_path: Path = EMBEDDING_CONFIG_PATH,
+    vector_store_dir: Path = VECTOR_DB_DIR,
 ) -> bool:
-    """Build a Qwen/Ollama embedding index if Ollama is available."""
+    """Build the required Hugging Face Qwen3 bi-encoder embedding index."""
 
-    vectors: list[list[float]] = []
-    chunk_ids: list[str] = []
-    for chunk in chunks:
-        vector = embed_text(chunk.embedding_text)
-        if vector is None:
-            return False
-        vectors.append(vector)
-        chunk_ids.append(chunk.chunk_id)
-
-    if not vectors:
+    if not chunks:
         return False
 
-    matrix = np.asarray(vectors, dtype=np.float32)
+    encoder = _get_bi_encoder()
+    texts = [chunk.embedding_text for chunk in chunks]
+    matrix = encoder.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
+    matrix = np.asarray(matrix, dtype=np.float32)
+    if matrix.ndim != 2 or matrix.shape[0] != len(chunks):
+        raise ValueError("Bi-encoder returned an invalid embedding matrix shape.")
+
     norms = np.linalg.norm(matrix, axis=1, keepdims=True)
     matrix = matrix / np.clip(norms, 1e-12, None)
+    chunk_ids = [chunk.chunk_id for chunk in chunks]
 
     embeddings_path.parent.mkdir(parents=True, exist_ok=True)
     np.save(embeddings_path, matrix)
+    upsert_chunk_vectors(chunks, matrix, store_dir=vector_store_dir)
     chunk_ids_path.write_text(json.dumps(chunk_ids, indent=2), encoding="utf-8")
     config_path.write_text(
         json.dumps(
             {
-                "model": "qwen3-embedding:0.6b",
+                "backend": EMBEDDING_BACKEND,
+                "model": DEFAULT_BI_ENCODER_MODEL,
                 "dimensions": int(matrix.shape[1]),
                 "chunk_count": len(chunk_ids),
             },
@@ -71,14 +79,34 @@ def load_embedding_index(
 
 
 def query_embedding(text: str) -> np.ndarray | None:
-    vector = embed_text(text)
-    if vector is None:
+    if not text.strip():
         return None
+    encoder = _get_bi_encoder()
+    vector = encoder.encode([text], normalize_embeddings=True, convert_to_numpy=True)[0]
     array = np.asarray(vector, dtype=np.float32)
     norm = np.linalg.norm(array)
     if norm == 0:
         return None
     return array / norm
+
+
+def _get_bi_encoder() -> Any:
+    """Lazy-load the Hugging Face bi-encoder so imports stay fast in tests and UI startup."""
+
+    global _BI_ENCODER, _SentenceTransformer
+    if _BI_ENCODER is not None:
+        return _BI_ENCODER
+    if _SentenceTransformer is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as error:
+            raise RuntimeError(
+                "The strict RAG pipeline requires sentence-transformers. "
+                "Install project requirements before building the embedding index."
+            ) from error
+        _SentenceTransformer = SentenceTransformer
+    _BI_ENCODER = _SentenceTransformer(DEFAULT_BI_ENCODER_MODEL)
+    return _BI_ENCODER
 
 
 def fallback_vector_signature(text: str) -> dict[str, int]:

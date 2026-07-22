@@ -6,3 +6,4 @@ streamlit>=1.36
 pandas>=2.0
 pytest>=8.0
 python-dateutil>=2.9
+sentence-transformers>=3.0

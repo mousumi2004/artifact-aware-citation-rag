@@ -16,3 +16,9 @@ data/gold/*
 !data/bronze/.gitkeep
 !data/silver/.gitkeep
 !data/gold/.gitkeep
+eval/*.sqlite
+eval/*_run_*.jsonl
+eval/*_results.json
+eval/*_index/
+eval/smoke_embedding/
+docs/superpowers/

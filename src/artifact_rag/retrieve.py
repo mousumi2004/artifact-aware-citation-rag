@@ -106,15 +106,36 @@ def _neural_dense_search(query: str, db_path: Path, limit: int) -> list[SearchRe
         return []
 
     index = load_embedding_index()
+    if index is None:
+        return []
+    matrix, chunk_ids = index
+    chunk_map = {chunk.chunk_id: chunk for chunk in load_chunks(db_path=db_path, level="child")}
+    if not set(chunk_ids).intersection(chunk_map):
+        return []
     query_vector = query_embedding(query)
-    if index is None or query_vector is None:
+    if query_vector is None:
         return []
 
-    matrix, chunk_ids = index
+    try:
+        from artifact_rag.vector_store import query_vector_store
+    except Exception:
+        vector_db_results = []
+    else:
+        vector_db_results = query_vector_store(query_vector, limit=limit)
+    if vector_db_results:
+        results: list[SearchResult] = []
+        for rank, item in enumerate(vector_db_results, start=1):
+            chunk = chunk_map.get(item["chunk_id"])
+            if chunk is not None:
+                results.append(
+                    SearchResult(chunk=chunk, score=float(item["score"]), dense_rank=rank)
+                )
+        if results:
+            return results
+
     if matrix.shape[0] != len(chunk_ids):
         return []
     scores = matrix @ query_vector
-    chunk_map = {chunk.chunk_id: chunk for chunk in load_chunks(db_path=db_path, level="child")}
     ranked_indexes = scores.argsort()[::-1][:limit]
     results: list[SearchResult] = []
     for rank, index_value in enumerate(ranked_indexes, start=1):

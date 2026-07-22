@@ -13,20 +13,19 @@ The system will process PDFs into ordered artifacts:
 
 The final app will retrieve evidence with citations, then answer questions only from the retrieved sources.
 
-## Build Strategy
+## RAG Pipeline
 
-We will build this project step by step:
+The project now follows a strict citation-first RAG flow:
 
-1. Lock the MVP scope and architecture.
-2. Create the Python project skeleton.
-3. Implement PDF validation and document fingerprinting.
-4. Extract first-pass text and link artifacts with page/order/bounding-box metadata.
-5. Store canonical artifacts in Silver JSON and Gold SQLite.
-6. Build deterministic parent-child chunks with breadcrumb context.
-7. Add hybrid retrieval with SQLite BM25, dense fallback, and RRF fusion.
-8. Add reranking, grounded answers, validated citations, UI, and evaluation.
-
-The first runnable version will be demo-safe: it will work locally with graceful fallbacks, while keeping the architecture ready for Docling, Ollama embeddings, Qwen reranking, and local generation.
+1. Upload PDFs.
+2. Read document content and artifacts with PyMuPDF plus parser hooks.
+3. Split content with structure-aware semantic hierarchical chunking.
+4. Create embeddings with Hugging Face `Qwen/Qwen3-Embedding-0.6B`.
+5. Store vectors in a local persistent vector database.
+6. Embed the user question and run vector similarity search.
+7. Rerank top candidates with `Qwen/Qwen3-Reranker-0.6B`.
+8. Generate the final cited answer with local Ollama `qwen3.5:2b`.
+9. Validate evidence IDs and citations before showing the answer.
 
 This workspace currently runs on Python 3.10, so the code is kept Python 3.10-compatible.
 
@@ -43,9 +42,9 @@ Then open:
 http://localhost:8501
 ```
 
-## Current MVP Status
+## Current Status
 
-The project currently supports PDF upload, Bronze/Silver/Gold storage, text and link artifact extraction, parent-child chunking, hybrid retrieval, reranking, extractive grounded answers, and citation validation.
+The project supports PDF upload, Bronze/Silver/Gold storage, text and link artifact extraction, advanced chunking, Hugging Face Qwen embeddings, local vector search, Qwen reranking, Ollama Qwen generation, and citation validation.
 
 For deployment options, see [docs/deployment.md](docs/deployment.md).
 

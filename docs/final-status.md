@@ -2,7 +2,7 @@
 
 ## Implemented
 
-The project now has an end-to-end local Streamlit MVP:
+The project now follows the strict diagram-style RAG pipeline:
 
 - PDF upload
 - SHA-256 document fingerprinting
@@ -18,15 +18,16 @@ The project now has an end-to-end local Streamlit MVP:
 - table artifact extraction when PyMuPDF table detection finds tables
 - canonical JSON storage
 - SQLite metadata storage
-- parent-child chunking
+- structure-aware semantic hierarchical chunking
 - breadcrumb-enriched chunk text
 - SQLite FTS5 BM25 retrieval
-- optional Qwen/Ollama embedding index
-- deterministic dense fallback retrieval
+- Hugging Face Qwen bi-encoder embeddings with `Qwen/Qwen3-Embedding-0.6B`
+- local persistent vector database
+- vector similarity search for top_k1 candidates
 - Reciprocal Rank Fusion
-- reranking fallback
-- optional Ollama answer generation hook
-- extractive grounded answer fallback
+- Hugging Face Qwen cross-encoder reranking with `Qwen/Qwen3-Reranker-0.6B`
+- top_k2 reranked evidence selection
+- required Ollama Qwen generation with `qwen3.5:2b`
 - evidence IDs
 - citation validation
 - evaluation helpers
@@ -34,17 +35,28 @@ The project now has an end-to-end local Streamlit MVP:
 - Docker packaging
 - local deployment scripts
 
-## Advanced Backends
+## Strict Diagram Components
 
-The code supports optional advanced backends:
+The main project pipeline is:
 
-- Docling adapter hook
-- RapidOCR/Tesseract OCR hook
-- Ollama `qwen3-embedding:0.6b`
-- Ollama `qwen3.5:2b`
-- Transformers/Torch path for future reranking experiments
+```text
+PDF upload
+-> document loader/parser
+-> advanced semantic hierarchical text splitter
+-> Hugging Face Qwen bi-encoder
+-> local vector database
+-> question embedding
+-> similarity search top_k1
+-> Hugging Face Qwen cross-encoder reranker top_k2
+-> Ollama Qwen LLM generator
+-> citation-validated answer
+```
 
-These are optional because they require heavier installs and local model downloads.
+The model choices are:
+
+- Bi-encoder: `Qwen/Qwen3-Embedding-0.6B`
+- Cross-encoder reranker: `Qwen/Qwen3-Reranker-0.6B`
+- Generator: Ollama `qwen3.5:2b`
 
 ## Not Publicly Deployed
 
@@ -68,7 +80,7 @@ The project can be deployed to:
 The automated test suite passes:
 
 ```text
-22 passed
+31 passed
 ```
 
 The local app responds at:
@@ -77,15 +89,8 @@ The local app responds at:
 http://localhost:8501
 ```
 
-## Remaining Research-Grade Upgrades
+## Remaining Deployment Work
 
-The code now has hooks for the full specification, but the following still need real backend/model installation and corpus testing:
+The core local project pipeline is implemented. Public deployment still requires a public Python hosting account/session such as Hugging Face Spaces, Streamlit Community Cloud, Render, or Railway.
 
-- full Docling-first structure reconciliation
-- robust OCR for scanned documents
-- high-quality table cell normalization across many PDFs
-- image-caption association with visual inspection
-- Qwen3 reranker through Transformers
-- labelled 24-question evaluation dataset filled with real expected chunk IDs
-- public hosted deployment
-
+The public static showcase page exists, but the full Streamlit/Python backend still needs hosting credentials or a logged-in hosting workflow to publish publicly.

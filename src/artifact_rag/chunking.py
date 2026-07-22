@@ -9,9 +9,10 @@ from itertools import groupby
 from artifact_rag.models import Artifact, Chunk
 
 
-CHUNKER_VERSION = "hierarchical-v1"
+CHUNKER_VERSION = "structure-semantic-hierarchical-v2"
 DEFAULT_CHILD_TARGET_WORDS = 90
 DEFAULT_CHILD_MAX_WORDS = 130
+DEFAULT_CHILD_OVERLAP_SENTENCES = 1
 
 
 def build_chunks(
@@ -61,18 +62,28 @@ def build_chunks(
             )
         )
 
-        for child_artifacts in _group_child_artifacts(
+        for segment_index, child_unit in enumerate(
+            _group_child_units(
             section_artifacts,
             target_words=child_target_words,
             max_words=child_max_words,
+            overlap_sentences=DEFAULT_CHILD_OVERLAP_SENTENCES,
+            ),
+            start=1,
         ):
+            child_artifacts = child_unit["artifacts"]
             child_pages = _unique_pages(child_artifacts)
             child_types = _artifact_types(child_artifacts)
-            child_text = _join_display_text(child_artifacts)
+            child_text = child_unit["text"]
             child_breadcrumb = _breadcrumb(doc_id, section_path, child_pages, child_types)
             chunks.append(
                 Chunk(
-                    chunk_id=_chunk_id(doc_id, [item.artifact_id for item in child_artifacts], "child"),
+                    chunk_id=_chunk_id(
+                        doc_id,
+                        [item.artifact_id for item in child_artifacts],
+                        "child",
+                        segment_index,
+                    ),
                     doc_id=doc_id,
                     parent_id=parent_id,
                     artifact_ids=[item.artifact_id for item in child_artifacts],
@@ -104,32 +115,49 @@ def parent_chunks(chunks: list[Chunk]) -> list[Chunk]:
     return [chunk for chunk in chunks if chunk.metadata.get("level") == "parent"]
 
 
-def _group_child_artifacts(
+def _group_child_units(
     artifacts: list[Artifact],
     target_words: int,
     max_words: int,
-) -> list[list[Artifact]]:
-    groups: list[list[Artifact]] = []
-    current: list[Artifact] = []
+    overlap_sentences: int,
+) -> list[dict]:
+    groups: list[dict] = []
+    current_artifacts: list[Artifact] = []
+    current_sentences: list[tuple[Artifact, str]] = []
     current_words = 0
 
     for artifact in artifacts:
-        artifact_words = _word_count(artifact.clean_content)
-        if current and current_words >= target_words:
-            groups.append(current)
-            current = []
-            current_words = 0
-        elif current and current_words + artifact_words > max_words:
-            groups.append(current)
-            current = []
-            current_words = 0
+        for sentence in _sentences(artifact.clean_content):
+            sentence_words = _word_count(sentence)
+            if current_sentences and (
+                current_words >= target_words or current_words + sentence_words > max_words
+            ):
+                groups.append(_child_unit(current_sentences))
+                overlap = current_sentences[-overlap_sentences:] if overlap_sentences else []
+                current_sentences = list(overlap)
+                current_artifacts = [item[0] for item in current_sentences]
+                current_words = sum(_word_count(item[1]) for item in current_sentences)
 
-        current.append(artifact)
-        current_words += artifact_words
+            current_sentences.append((artifact, sentence))
+            current_artifacts.append(artifact)
+            current_words += sentence_words
 
-    if current:
-        groups.append(current)
+    if current_sentences:
+        groups.append(_child_unit(current_sentences))
     return groups
+
+
+def _child_unit(sentences: list[tuple[Artifact, str]]) -> dict:
+    artifacts: list[Artifact] = []
+    seen: set[str] = set()
+    for artifact, _ in sentences:
+        if artifact.artifact_id not in seen:
+            artifacts.append(artifact)
+            seen.add(artifact.artifact_id)
+    return {
+        "artifacts": artifacts,
+        "text": " ".join(sentence for _, sentence in sentences).strip(),
+    }
 
 
 def _join_display_text(artifacts: list[Artifact]) -> str:
@@ -179,7 +207,31 @@ def _word_count(text: str) -> int:
     return len(text.split())
 
 
-def _chunk_id(doc_id: str, artifact_ids: list[str], level: str) -> str:
-    payload = "|".join([doc_id, level, CHUNKER_VERSION, *artifact_ids])
+def _sentences(text: str) -> list[str]:
+    normalized = " ".join(text.split())
+    if not normalized:
+        return []
+    sentences: list[str] = []
+    start = 0
+    for index, character in enumerate(normalized):
+        if character in ".!?":
+            sentence = normalized[start : index + 1].strip()
+            if sentence:
+                sentences.append(sentence)
+            start = index + 1
+    tail = normalized[start:].strip()
+    if tail:
+        sentences.append(tail)
+    return sentences
+
+
+def _chunk_id(
+    doc_id: str,
+    artifact_ids: list[str],
+    level: str,
+    segment_index: int | None = None,
+) -> str:
+    segment = "" if segment_index is None else str(segment_index)
+    payload = "|".join([doc_id, level, CHUNKER_VERSION, segment, *artifact_ids])
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
     return f"{doc_id}:{level}:{digest}"

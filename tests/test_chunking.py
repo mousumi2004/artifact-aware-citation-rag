@@ -45,3 +45,24 @@ def test_build_chunks_is_deterministic() -> None:
 
     assert [chunk.chunk_id for chunk in first] == [chunk.chunk_id for chunk in second]
 
+
+def test_advanced_chunking_splits_long_artifact_by_sentence_with_overlap() -> None:
+    text = (
+        "Employees submit leave requests in the HR portal. "
+        "Managers review every leave request before HR approval. "
+        "The HR team stores final approval records in the employee file. "
+        "Finance does not process leave requests through reimbursement forms."
+    )
+
+    chunks = build_chunks(
+        [make_artifact(1, text)],
+        child_target_words=10,
+        child_max_words=18,
+    )
+    children = child_chunks(chunks)
+
+    assert len(children) >= 2
+    assert all(child.metadata["chunker_version"] == "structure-semantic-hierarchical-v2" for child in children)
+    assert children[0].display_text.endswith(".")
+    assert "Managers review every leave request" in children[0].display_text
+    assert "Managers review every leave request" in children[1].display_text

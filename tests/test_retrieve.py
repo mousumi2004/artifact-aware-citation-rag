@@ -68,6 +68,34 @@ def test_dense_search_uses_embedding_text_tokens(tmp_path: Path) -> None:
     assert results[0].dense_rank == 1
 
 
+def test_dense_search_prefers_hugging_face_embedding_index(tmp_path: Path, monkeypatch) -> None:
+    db_path = tmp_path / "metadata.sqlite"
+    record = make_record(tmp_path)
+    chunks = [
+        make_chunk("chunk_leave", "Medical leave requests use the HR portal."),
+        make_chunk("chunk_refund", "Refund claims require the reimbursement form."),
+    ]
+    store_document(record, [], db_path)
+    store_chunks("doc_search", chunks, db_path)
+
+    monkeypatch.setattr(
+        "artifact_rag.embeddings.load_embedding_index",
+        lambda: (
+            __import__("numpy").asarray([[0.0, 1.0], [1.0, 0.0]], dtype="float32"),
+            ["chunk_refund", "chunk_leave"],
+        ),
+    )
+    monkeypatch.setattr(
+        "artifact_rag.embeddings.query_embedding",
+        lambda query: __import__("numpy").asarray([1.0, 0.0], dtype="float32"),
+    )
+
+    results = dense_search("employee leave", db_path=db_path, limit=2)
+
+    assert [result.chunk.chunk_id for result in results] == ["chunk_leave", "chunk_refund"]
+    assert [result.dense_rank for result in results] == [1, 2]
+
+
 def test_hybrid_search_returns_rrf_metadata(tmp_path: Path) -> None:
     db_path = tmp_path / "metadata.sqlite"
     record = make_record(tmp_path)

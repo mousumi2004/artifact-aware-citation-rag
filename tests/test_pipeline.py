@@ -39,6 +39,13 @@ def test_process_pdf_builds_artifacts_and_chunks(tmp_path: Path, monkeypatch) ->
     monkeypatch.setattr("artifact_rag.pdf_parse.SILVER_THUMBNAILS_DIR", silver / "page_thumbnails")
     monkeypatch.setattr("artifact_rag.pdf_parse.SILVER_TABLES_DIR", silver / "tables")
     monkeypatch.setattr("artifact_rag.pipeline.BRONZE_DIR", bronze)
+    called = {}
+
+    def fake_build_embedding_index(chunks):
+        called["chunk_count"] = len(chunks)
+        return True
+
+    monkeypatch.setattr("artifact_rag.pipeline.build_embedding_index", fake_build_embedding_index)
 
     pdf = create_pdf(tmp_path / "leave.pdf")
 
@@ -46,4 +53,6 @@ def test_process_pdf_builds_artifacts_and_chunks(tmp_path: Path, monkeypatch) ->
 
     assert result["artifacts"] >= 1
     assert result["child_chunks"] >= 1
+    assert result["embedding_status"] == "huggingface_qwen3"
+    assert called["chunk_count"] == result["child_chunks"]
     assert (gold / "metadata.sqlite").exists()
