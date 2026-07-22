@@ -1,5 +1,7 @@
 # Artifact-Aware Citation-First Document RAG
 
+[![Open benchmark in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mousumi2004/artifact-aware-citation-rag/blob/main/notebooks/colab_benchmark.ipynb)
+
 This project is a fully local document RAG application for a small batch of PDFs.
 It is designed to preserve document evidence instead of flattening PDFs into plain text.
 
@@ -41,6 +43,12 @@ Then open:
 ```text
 http://localhost:8501
 ```
+
+## GPU Benchmark
+
+Use the Colab notebook to benchmark retrieval with a free GPU when Google Colab has one available:
+
+[Open `notebooks/colab_benchmark.ipynb` in Google Colab](https://colab.research.google.com/github/mousumi2004/artifact-aware-citation-rag/blob/main/notebooks/colab_benchmark.ipynb)
 
 ## Current Status
 
