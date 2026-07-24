@@ -22,11 +22,25 @@ def make_chunk(chunk_id: str, text: str) -> Chunk:
 
 class FakeSentenceTransformer:
     model_name_seen: str | None = None
+    encode_kwargs_seen: dict | None = None
+    max_seq_length_seen: int | None = None
 
     def __init__(self, model_name: str):
         FakeSentenceTransformer.model_name_seen = model_name
+        self._max_seq_length = None
 
-    def encode(self, texts, normalize_embeddings: bool = True, convert_to_numpy: bool = True):
+    @property
+    def max_seq_length(self):
+        return self._max_seq_length
+
+    @max_seq_length.setter
+    def max_seq_length(self, value):
+        self._max_seq_length = value
+        FakeSentenceTransformer.max_seq_length_seen = value
+
+    def encode(self, texts, **kwargs):
+        FakeSentenceTransformer.encode_kwargs_seen = kwargs
+        normalize_embeddings = kwargs.get("normalize_embeddings", True)
         vectors = []
         for text in texts:
             if "leave" in text.lower():
@@ -74,6 +88,30 @@ def test_build_embedding_index_uses_hugging_face_qwen_biencoder(tmp_path: Path, 
     assert "huggingface_sentence_transformers" in config_text
     assert calls["count"] == 2
     assert calls["store_dir"] == tmp_path / "vector_db"
+
+
+def test_build_embedding_index_can_limit_batch_and_sequence_length(tmp_path: Path, monkeypatch) -> None:
+    from artifact_rag import embeddings
+
+    FakeSentenceTransformer.encode_kwargs_seen = None
+    FakeSentenceTransformer.max_seq_length_seen = None
+    monkeypatch.setattr(embeddings, "_SentenceTransformer", FakeSentenceTransformer)
+    monkeypatch.setattr(embeddings, "_BI_ENCODER", None)
+    monkeypatch.setattr(embeddings, "upsert_chunk_vectors", lambda chunks, vectors, store_dir: None)
+
+    embeddings.build_embedding_index(
+        [make_chunk("chunk_leave", "Medical leave request policy")],
+        embeddings_path=tmp_path / "embeddings.npy",
+        chunk_ids_path=tmp_path / "chunk_ids.json",
+        config_path=tmp_path / "embedding_config.json",
+        vector_store_dir=tmp_path / "vector_db",
+        batch_size=1,
+        max_seq_length=512,
+    )
+
+    assert FakeSentenceTransformer.max_seq_length_seen == 512
+    assert FakeSentenceTransformer.encode_kwargs_seen is not None
+    assert FakeSentenceTransformer.encode_kwargs_seen["batch_size"] == 1
 
 
 def test_query_embedding_uses_same_hugging_face_biencoder(monkeypatch) -> None:

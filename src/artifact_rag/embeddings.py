@@ -31,6 +31,8 @@ def build_embedding_index(
     chunk_ids_path: Path = CHUNK_IDS_PATH,
     config_path: Path = EMBEDDING_CONFIG_PATH,
     vector_store_dir: Path = VECTOR_DB_DIR,
+    batch_size: int | None = None,
+    max_seq_length: int | None = None,
 ) -> bool:
     """Build the required Hugging Face Qwen3 bi-encoder embedding index."""
 
@@ -38,8 +40,13 @@ def build_embedding_index(
         return False
 
     encoder = _get_bi_encoder()
+    if max_seq_length is not None and hasattr(encoder, "max_seq_length"):
+        encoder.max_seq_length = max_seq_length
     texts = [chunk.embedding_text for chunk in chunks]
-    matrix = encoder.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
+    encode_kwargs = {"normalize_embeddings": True, "convert_to_numpy": True}
+    if batch_size is not None:
+        encode_kwargs["batch_size"] = batch_size
+    matrix = encoder.encode(texts, **encode_kwargs)
     matrix = np.asarray(matrix, dtype=np.float32)
     if matrix.ndim != 2 or matrix.shape[0] != len(chunks):
         raise ValueError("Bi-encoder returned an invalid embedding matrix shape.")
@@ -59,6 +66,8 @@ def build_embedding_index(
                 "model": DEFAULT_BI_ENCODER_MODEL,
                 "dimensions": int(matrix.shape[1]),
                 "chunk_count": len(chunk_ids),
+                "batch_size": batch_size,
+                "max_seq_length": max_seq_length,
             },
             indent=2,
         ),
